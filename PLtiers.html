@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PLtiers</title>
+
+<style>
+body{margin:0;font-family:Arial;background:#0a0a12;color:#fff}
+.top{text-align:center;padding:20px;font-size:28px;font-weight:bold;color:#ffcc00}
+.container{max-width:900px;margin:auto;padding:10px}
+.panel{background:#141428;padding:15px;border-radius:12px;margin-bottom:15px}
+input,select,button{padding:10px;margin:5px;border:none;border-radius:8px}
+button{cursor:pointer;background:#333;color:#fff}
+.add{background:#22c55e}.remove{background:#ef4444}
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0}
+.tab{background:#1b1b2e;padding:8px 12px;border-radius:10px;cursor:pointer}
+.active{background:#ffcc00;color:#000;font-weight:bold}
+.overallBtn{text-align:center;background:#ffcc00;color:#000;font-weight:bold;padding:10px;border-radius:10px;margin:10px auto;width:120px;cursor:pointer}
+.player{display:flex;justify-content:space-between;align-items:center;background:#141428;padding:12px;border-radius:12px;margin-bottom:10px}
+.left{display:flex;align-items:center;gap:10px}
+.avatar{width:40px;height:40px;border-radius:50%}
+.pkt{color:#ffcc00;font-weight:bold}
+#adminCorner{position:fixed;top:10px;right:10px;z-index:9999}
+#adminBtn{width:38px;height:38px;border-radius:50%;background:#1b1b2e;color:#888}
+#loginBox{display:none;background:#141428;padding:8px;border-radius:10px;margin-top:5px}
+#adminPanel{display:none}
+
+/* TIER COLORS */
+.ht1{color:#7b1e1e;font-weight:bold;}
+.lt1{color:#ef4444;font-weight:bold;}
+.ht2{color:#3f3f3f;font-weight:bold;}
+.lt2{color:#a3a3a3;font-weight:bold;}
+.ht3{color:#f97316;font-weight:bold;}
+.lt3{color:#eab308;font-weight:bold;}
+.ht4{color:#1e3a8a;font-weight:bold;}
+.lt4{color:#3b82f6;font-weight:bold;}
+.ht5{color:#14532d;font-weight:bold;}
+.lt5{color:#86efac;font-weight:bold;}
+
+.mc-icon{
+  width:18px;
+  height:18px;
+  vertical-align:middle;
+  margin-right:4px;
+}
+
+.mc-item{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:2px 6px;
+  border-radius:6px;
+  background:rgba(255,255,255,0.06);
+  margin-right:6px;
+}
+
+small{font-size:12px;opacity:0.9}
+</style>
+</head>
+
+<body>
+
+<div id="adminCorner">
+<button id="adminBtn" onclick="toggleLogin()">⚙</button>
+<div id="loginBox">
+<input id="adminPass" type="password" placeholder="Hasło">
+<button onclick="login()">OK</button>
+</div>
+</div>
+
+<div class="top">Polska Tierlista</div>
+
+<div class="container">
+
+<div class="panel" id="adminPanel">
+<input id="name" placeholder="Nick gracza">
+
+<select id="modeSelect">
+<option value="sword">Sword</option>
+<option value="axe">Axe</option>
+<option value="netherite">Netherite</option>
+<option value="pot">Pot</option>
+<option value="cpvp">Crystal</option>
+</select>
+
+<select id="tier">
+<option value="ht1">HT1</option>
+<option value="ht2">HT2</option>
+<option value="ht3">HT3</option>
+<option value="ht4">HT4</option>
+<option value="ht5">HT5</option>
+<option value="lt1">LT1</option>
+<option value="lt2">LT2</option>
+<option value="lt3">LT3</option>
+<option value="lt4">LT4</option>
+<option value="lt5">LT5</option>
+</select>
+
+<button class="add" onclick="addTier()">Dodaj tier</button>
+<button class="remove" onclick="removeTier()">Usuń tier</button>
+<button onclick="deletePlayer()">Usuń gracza</button>
+</div>
+
+<div class="tabs">
+<div class="tab active" onclick="setMode('sword',this)">SWORD</div>
+<div class="tab" onclick="setMode('axe',this)">AXE</div>
+<div class="tab" onclick="setMode('netherite',this)">NETHERITE</div>
+<div class="tab" onclick="setMode('pot',this)">POT</div>
+<div class="tab" onclick="setMode('cpvp',this)">CRYSTAL</div>
+</div>
+
+<div class="overallBtn" onclick="setMode('overall')">OGÓLNE</div>
+
+<input id="search" placeholder="Szukaj gracza..." oninput="render()">
+<div id="list"></div>
+</div>
+
+<script>
+let mode="sword";
+let isAdmin=false;
+const ADMIN_PASSWORD="lemoniada123";
+
+let players=JSON.parse(localStorage.getItem("pltiers_players")||"{}");
+
+const tierPoints={
+ht1:10,ht2:9,ht3:8,ht4:7,ht5:6,
+lt1:5,lt2:4,lt3:3,lt4:2,lt5:1
+};
+
+function save(){
+ localStorage.setItem("pltiers_players",JSON.stringify(players));
+}
+
+function toggleLogin(){
+ const b=document.getElementById("loginBox");
+ b.style.display=b.style.display==="block"?"none":"block";
+}
+
+function login(){
+ const pass=document.getElementById("adminPass").value;
+ if(pass===ADMIN_PASSWORD){
+   isAdmin=true;
+   document.getElementById("adminPanel").style.display="block";
+   document.getElementById("adminBtn").innerHTML="✓";
+   document.getElementById("loginBox").style.display="none";
+ }else alert("Nieprawidłowe hasło");
+}
+
+function avatar(n){
+ return `https://minotar.net/avatar/${n}/40`;
+}
+
+function ensurePlayer(name){
+ if(!players[name]){
+  players[name]={sword:0,axe:0,netherite:0,pot:0,cpvp:0};
+ }
+}
+
+function addTier(){
+ if(!isAdmin)return;
+ const name=document.getElementById("name").value.trim();
+ if(!name)return;
+ const m=document.getElementById("modeSelect").value;
+ const t=document.getElementById("tier").value;
+ ensurePlayer(name);
+ players[name][m]+=tierPoints[t];
+ save(); render();
+}
+
+function removeTier(){
+ if(!isAdmin)return;
+ const name=document.getElementById("name").value.trim();
+ const m=document.getElementById("modeSelect").value;
+ const t=document.getElementById("tier").value;
+ if(players[name]){
+  players[name][m]=Math.max(0,players[name][m]-tierPoints[t]);
+ }
+ save(); render();
+}
+
+function deletePlayer(){
+ if(!isAdmin)return;
+ const name=document.getElementById("name").value.trim();
+ delete players[name];
+ save(); render();
+}
+
+function getScore(p){
+ if(mode==="overall")
+  return p.sword+p.axe+p.netherite+p.pot+p.cpvp;
+ return p[mode]||0;
+}
+
+function tierClass(score){
+ if(score>=10) return "ht1";
+ if(score>=9) return "ht2";
+ if(score>=8) return "ht3";
+ if(score>=7) return "ht4";
+ if(score>=6) return "ht5";
+ if(score>=5) return "lt1";
+ if(score>=4) return "lt2";
+ if(score>=3) return "lt3";
+ if(score>=2) return "lt4";
+ return "lt5";
+}
+
+/* 🔥 IKONY BEZ INTERNETU (100% DZIAŁAJĄ) */
+function mcIcon(type){
+
+ const icons = {
+  sword: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text x='50%' y='55%' font-size='40' text-anchor='middle'>🗡️</text></svg>",
+  axe: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text x='50%' y='55%' font-size='40' text-anchor='middle'>🪓</text></svg>",
+  netherite: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text x='50%' y='55%' font-size='40' text-anchor='middle'>🪖</text></svg>",
+  pot: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text x='50%' y='55%' font-size='40' text-anchor='middle'>🧪</text></svg>",
+  cpvp: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><text x='50%' y='55%' font-size='40' text-anchor='middle'>💎</text></svg>"
+ };
+
+ return icons[type];
+}
+
+function setMode(m,el){
+ mode=m;
+ document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+ if(el) el.classList.add("active");
+ render();
+}
+
+function render(){
+ const q=(document.getElementById("search").value||"").toLowerCase();
+
+ const list=Object.entries(players)
+ .map(([name,data])=>({name,data,score:getScore(data)}))
+ .filter(x=>x.name.toLowerCase().includes(q))
+ .sort((a,b)=>b.score-a.score);
+
+ document.getElementById("list").innerHTML=list.map((p,i)=>{
+
+ if(mode==="overall"){
+  return `
+  <div class="player">
+   <div class="left">
+    <div>#${i+1}</div>
+    <img class="avatar" src="${avatar(p.name)}">
+    <div>
+     <b>${p.name}</b><br>
+     <small>
+
+     <span class="mc-item">
+     <img class="mc-icon" src="${mcIcon('sword')}">
+     <span class="${tierClass(p.data.sword)}">${p.data.sword}</span>
+     </span>
+
+     <span class="mc-item">
+     <img class="mc-icon" src="${mcIcon('axe')}">
+     <span class="${tierClass(p.data.axe)}">${p.data.axe}</span>
+     </span>
+
+     <span class="mc-item">
+     <img class="mc-icon" src="${mcIcon('netherite')}">
+     <span class="${tierClass(p.data.netherite)}">${p.data.netherite}</span>
+     </span>
+
+     <span class="mc-item">
+     <img class="mc-icon" src="${mcIcon('pot')}">
+     <span class="${tierClass(p.data.pot)}">${p.data.pot}</span>
+     </span>
+
+     <span class="mc-item">
+     <img class="mc-icon" src="${mcIcon('cpvp')}">
+     <span class="${tierClass(p.data.cpvp)}">${p.data.cpvp}</span>
+     </span>
+
+     </small>
+    </div>
+   </div>
+   <div class="pkt">${p.score} pkt</div>
+  </div>`;
+ }
+
+ return `
+ <div class="player">
+  <div class="left">
+   <div>#${i+1}</div>
+   <img class="avatar" src="${avatar(p.name)}">
+   <div>${p.name}</div>
+  </div>
+  <div class="pkt">${p.score} pkt</div>
+ </div>`;
+
+ }).join("");
+}
+
+render();
+</script>
+
+</body>
+</html>
